@@ -14,8 +14,15 @@
 #         powered up -> "On", or the name of the connected device.
 set -uo pipefail
 
-ADAPTER="/org/bluez/hci0"
 DEST="org.bluez"
+
+# The hciN index is not stable: reloading btusb (or a USB re-enumeration)
+# brings the controller back as hci1, hci2, ... so take whichever adapter
+# bluez currently exports instead of hardcoding hci0.
+managed_objects=$(dbus-send --system --print-reply --dest="$DEST" / \
+    org.freedesktop.DBus.ObjectManager.GetManagedObjects 2>/dev/null || true)
+ADAPTER=$(sed -n 's|.*object path "\(/org/bluez/hci[0-9]*\)".*|\1|p' <<<"$managed_objects" | head -1)
+ADAPTER=${ADAPTER:-/org/bluez/hci0}
 
 # Never let a dbus failure abort the script -- absent bluez, an absent adapter
 # and a refused call all have to fall through to a printable state.
@@ -52,9 +59,7 @@ while IFS= read -r obj_path; do
             sed -n 's/.*string "\(.*\)".*/\1/p' | tail -1)
         break
     fi
-done < <(dbus-send --system --print-reply --dest="$DEST" / \
-    org.freedesktop.DBus.ObjectManager.GetManagedObjects 2>/dev/null |
-    sed -n 's|.*object path "\(/org/bluez/hci0/dev_[^"]*\)".*|\1|p' | sort -u)
+done < <(sed -n "s|.*object path \"\\($ADAPTER/dev_[^\"]*\\)\".*|\\1|p" <<<"$managed_objects" | sort -u)
 
 if [[ -n "$connected_device" ]]; then
     # Truncate long names so the bar does not reflow.
