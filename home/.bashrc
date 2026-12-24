@@ -142,11 +142,26 @@ _ssh_fleet_complete() {
   local cur=${COMP_WORDS[COMP_CWORD]}
   COMPREPLY=( $(compgen -W "$(_fleet_hosts)" -- "$cur") )
 }
-complete -F _ssh_fleet_complete ssh
+complete -F _ssh_fleet_complete ssh sftp ping
+# scp/rsync also take local paths, so fall back to file completion when no host matches
+complete -o default -F _ssh_fleet_complete scp rsync
 
 alias netcheck='ping -c 5 8.8.8.8'
 alias lssh='kssh -o StrictHostKeyChecking=no'
 alias prusa='GDK_BACKEND=x11 prusa-slicer'
+alias randpass='openssl rand -base64 $1'
+
+get-keys() {
+    if [[ $# -ne 1 ]]; then
+        echo "usage: get-keys <github-username>" >&2
+        return 2
+    fi
+    if [[ ! $1 =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]; then
+        echo "get-keys: '$1' is not a valid GitHub username" >&2
+        return 2
+    fi
+    curl -fsS "https://github.com/$1.keys"
+}
 
 alias dmount='udisksctl mount -b $1'
 dumount() {
@@ -183,6 +198,12 @@ case ";${PROMPT_COMMAND};" in
   *";_reset_term_modes;"*) ;;
   *) PROMPT_COMMAND="_reset_term_modes;${PROMPT_COMMAND}" ;;
 esac
+
+# Host-local additions that do not belong in the shared config (gitignored by
+# virtue of living outside the repo). Sourced before the claude-shim block so
+# the shim still ends up first on PATH.
+[[ -f ~/.bashrc.local ]] && . ~/.bashrc.local
+
 # >>> claude-shim >>>
 # Managed by claude-shim/install.sh. Keep this block last so the shim stays ahead of the real claude.
 export PATH="/home/ethan/.local/share/claude-shim/bin:$PATH"
